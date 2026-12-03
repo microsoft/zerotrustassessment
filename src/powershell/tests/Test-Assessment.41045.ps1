@@ -13,7 +13,7 @@
 function Test-Assessment-41045 {
     [ZtTest(
         Category           = 'Endpoint threat protection',
-        CompatibleLicense  = ('WINDEFATP', 'MDE_LITE'),
+        CompatibleLicense  = ('WINDEFATP', 'MDE_LITE', 'MDE_SMB'),
         ImplementationCost = 'Medium',
         Pillar             = 'SecOps',
         RiskLevel          = 'High',
