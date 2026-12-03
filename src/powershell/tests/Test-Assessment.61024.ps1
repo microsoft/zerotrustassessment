@@ -16,8 +16,8 @@
 function Test-Assessment-61024 {
     [ZtTest(
         Category = 'AI Threat Detection',
-        MinimumLicense = ('WIN_DEF_ATP', 'MDATP_XPLAT', 'ATA', 'ADALLOM_STANDALONE', 'THREAT_INTELLIGENCE', 'IDENTITY_THREAT_PROTECTION', 'IDENTITY_THREAT_PROTECTION_FOR_EMS_E5', 'SPE_E5', 'Consumption-based: Microsoft Sentinel'),
-        CompatibleLicense = ('WIN_DEF_ATP', 'MDATP_XPLAT', 'ATA', 'ADALLOM_STANDALONE', 'THREAT_INTELLIGENCE', 'IDENTITY_THREAT_PROTECTION', 'IDENTITY_THREAT_PROTECTION_FOR_EMS_E5', 'SPE_E5'),
+        MinimumLicense = ('WIN_DEF_ATP', 'MDATP_XPLAT', 'ATA', 'ADALLOM_STANDALONE', 'THREAT_INTELLIGENCE', 'IDENTITY_THREAT_PROTECTION', 'IDENTITY_THREAT_PROTECTION_FOR_EMS_E5', 'SPE_E5', 'MDE_SMB', 'Consumption-based: Microsoft Sentinel'),
+        CompatibleLicense = ('WIN_DEF_ATP', 'MDATP_XPLAT', 'ATA', 'ADALLOM_STANDALONE', 'THREAT_INTELLIGENCE', 'IDENTITY_THREAT_PROTECTION', 'IDENTITY_THREAT_PROTECTION_FOR_EMS_E5', 'SPE_E5', 'MDE_SMB'),
         ImplementationCost = 'Low',
         Pillar = 'AI',
         RiskLevel = 'High',

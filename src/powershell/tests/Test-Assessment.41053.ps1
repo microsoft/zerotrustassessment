@@ -13,7 +13,7 @@
 function Test-Assessment-41053 {
     [ZtTest(
         Category = 'Endpoint threat protection',
-        CompatibleLicense = ('ATA'),
+        CompatibleLicense = ('ATA', 'MDE_SMB'),
         ImplementationCost = 'Low',
         Pillar = 'SecOps',
         RiskLevel = 'High',

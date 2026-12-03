@@ -32,7 +32,7 @@ order by operatingSystem
     if ($null -eq $discoveredDeviceTotal) { $discoveredDeviceTotal = 0 }
 
     $mdeSensorInstalledOperatingSystemSummary = $null
-    $mdeCoverageQuery = "let Platforms = datatable(Platform:string, PlatformOrder:int) ['Windows', 1, 'macOS', 2, 'iOS/iPadOS', 3, 'Android', 4, 'Linux', 5]; let Coverage = DeviceInfo | where Timestamp > ago(30d) | summarize arg_max(Timestamp, *) by DeviceId | where isempty(MergedToDeviceId) | where OnboardingStatus =~ 'Onboarded' and SensorHealthState =~ 'Active' and isnotempty(AadDeviceId) | extend NormalizedOS=tolower(OSPlatform) | extend Platform=case(NormalizedOS startswith 'windows', 'Windows', NormalizedOS startswith 'mac', 'macOS', NormalizedOS startswith 'ios' or NormalizedOS startswith 'ipados', 'iOS/iPadOS', NormalizedOS startswith 'android', 'Android', NormalizedOS startswith 'linux', 'Linux', 'Other') | where Platform != 'Other' | summarize arg_max(Timestamp, Platform) by AadDeviceId=tolower(AadDeviceId) | summarize MdeSensorInstalledCount=count() by Platform; Platforms | join kind=leftouter Coverage on Platform | project Platform, MdeSensorInstalledCount=coalesce(MdeSensorInstalledCount, 0), PlatformOrder | order by PlatformOrder asc | project-away PlatformOrder"
+    $mdeCoverageQuery = "let ObservedDeviceCount = toscalar(DeviceInfo | where Timestamp > ago(30d) | where isnotempty(AadDeviceId) | count); let Platforms = datatable(Platform:string, PlatformOrder:int) ['Windows', 1, 'macOS', 2, 'iOS/iPadOS', 3, 'Android', 4, 'Linux', 5]; let Coverage = DeviceInfo | where Timestamp > ago(30d) | summarize arg_max(Timestamp, *) by DeviceId | where isempty(MergedToDeviceId) | where OnboardingStatus =~ 'Onboarded' and SensorHealthState =~ 'Active' and isnotempty(AadDeviceId) | extend NormalizedOS=tolower(OSPlatform) | extend Platform=case(NormalizedOS startswith 'windows', 'Windows', NormalizedOS startswith 'mac', 'macOS', NormalizedOS startswith 'ios' or NormalizedOS startswith 'ipados', 'iOS/iPadOS', NormalizedOS startswith 'android', 'Android', NormalizedOS startswith 'linux', 'Linux', 'Other') | where Platform != 'Other' | summarize arg_max(Timestamp, Platform) by AadDeviceId=tolower(AadDeviceId) | summarize MdeSensorInstalledCount=count() by Platform; Platforms | join kind=leftouter Coverage on Platform | project Platform, MdeSensorInstalledCount=coalesce(MdeSensorInstalledCount, 0), ObservedDeviceCount, PlatformOrder | order by PlatformOrder asc | project-away PlatformOrder"
     try {
         $requestBody = @{ Query = $mdeCoverageQuery; Timespan = 'P30D' } | ConvertTo-Json -Compress
         $mdeCoverageResponse = Invoke-ZtGraphRequest -RelativeUri 'security/runHuntingQuery' -ApiVersion 'v1.0' -Method POST -Body $requestBody -ErrorAction Stop
@@ -40,7 +40,10 @@ order by operatingSystem
         if ($null -ne $mdeCoverageResponse -and $null -ne $mdeCoverageResponse.results) {
             $mdeCoverageRows = @($mdeCoverageResponse.results)
         }
-        if ($mdeCoverageRows.Count -gt 0) {
+        $observedDeviceCount = 0L
+        if ($mdeCoverageRows.Count -gt 0 -and
+            [long]::TryParse([string]$mdeCoverageRows[0].ObservedDeviceCount, [ref]$observedDeviceCount) -and
+            $observedDeviceCount -gt 0) {
             $mdeSensorInstalledOperatingSystemSummary = [PSCustomObject]@{
                 windowsCount = [long](($mdeCoverageRows | Where-Object Platform -eq 'Windows' | Select-Object -First 1).MdeSensorInstalledCount)
                 macOSCount   = [long](($mdeCoverageRows | Where-Object Platform -eq 'macOS' | Select-Object -First 1).MdeSensorInstalledCount)
@@ -62,7 +65,7 @@ order by operatingSystem
             }
         }
         else {
-            Write-PSFMessage 'Advanced hunting returned no result set for MDE sensor coverage.' -Level Warning -Tag TenantInfo
+            Write-PSFMessage 'Advanced hunting returned no device evidence for MDE sensor coverage.' -Level Warning -Tag TenantInfo
         }
     }
     catch {
@@ -313,21 +316,19 @@ where accountEnabled and "isManaged"
 let OperationalControls = DeviceTvmSecureConfigurationAssessmentKB
 | where ConfigurationName in~ ('Turn on Microsoft Defender Antivirus', 'Turn on real-time protection')
 | distinct ConfigurationId;
-let ProtectedMdeDevices = DeviceTvmSecureConfigurationAssessment
+let AntivirusEvidence = DeviceTvmSecureConfigurationAssessment
 | where Timestamp > ago(7d)
 | join kind=inner OperationalControls on ConfigurationId
 | summarize arg_max(Timestamp, IsApplicable, IsCompliant) by DeviceId, ConfigurationId
 | where IsApplicable == true
-| summarize ApplicableControls=count(), InconclusiveOrNonCompliantControls=countif(IsCompliant == false or isnull(IsCompliant)) by DeviceId
-| where ApplicableControls > 0 and InconclusiveOrNonCompliantControls == 0
-| project DeviceId;
+| summarize InconclusiveOrNonCompliantControls=countif(IsCompliant == false or isnull(IsCompliant)) by DeviceId;
 DeviceInfo
 | where Timestamp > ago(30d)
 | summarize arg_max(Timestamp, AadDeviceId) by DeviceId
 | where isnotempty(AadDeviceId)
-| join kind=leftsemi ProtectedMdeDevices on DeviceId
-| summarize by AadDeviceId=tolower(AadDeviceId)
-| summarize ProtectedDeviceCount=count()
+| join kind=inner AntivirusEvidence on DeviceId
+| summarize IsProtected=max(iff(InconclusiveOrNonCompliantControls == 0, 1, 0)) by AadDeviceId=tolower(AadDeviceId)
+| summarize EvidenceDeviceCount=count(), ProtectedDeviceCount=countif(IsProtected == 1)
 '@
 
     $protectedDeviceCount = $null
@@ -339,12 +340,17 @@ DeviceInfo
             $huntingRows = @($huntingResult.results)
         }
         $hasProtectedDeviceCount = $huntingRows.Count -eq 1 -and
-            $null -ne $huntingRows[0].PSObject.Properties['ProtectedDeviceCount']
+            $null -ne $huntingRows[0].PSObject.Properties['ProtectedDeviceCount'] -and
+            $null -ne $huntingRows[0].PSObject.Properties['EvidenceDeviceCount']
         $parsedProtectedDeviceCount = 0L
+        $evidenceDeviceCount = 0L
 
         if (-not $hasProtectedDeviceCount -or
             -not [long]::TryParse([string]$huntingRows[0].ProtectedDeviceCount, [ref]$parsedProtectedDeviceCount) -or
-            $parsedProtectedDeviceCount -lt 0) {
+            -not [long]::TryParse([string]$huntingRows[0].EvidenceDeviceCount, [ref]$evidenceDeviceCount) -or
+            $evidenceDeviceCount -le 0 -or
+            $parsedProtectedDeviceCount -lt 0 -or
+            $parsedProtectedDeviceCount -gt $evidenceDeviceCount) {
             Write-PSFMessage "Advanced Hunting antivirus protection query returned an invalid result shape or count (row count: $($huntingRows.Count))." -Level Warning -Tag Devices
         }
         else {
