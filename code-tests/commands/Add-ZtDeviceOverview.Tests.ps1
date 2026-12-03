@@ -118,7 +118,7 @@ Describe "Add-ZtDeviceOverview" {
 		Mock Invoke-ZtGraphRequest -ParameterFilter { $RelativeUri -eq 'security/runHuntingQuery' } -MockWith {
 			[pscustomobject]@{
 				results = @(
-					[pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 8 }
+					[pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 8; ObservedDeviceCount = 15 }
 					[pscustomobject]@{ Platform = 'macOS'; MdeSensorInstalledCount = 4 }
 					[pscustomobject]@{ Platform = 'iOS/iPadOS'; MdeSensorInstalledCount = 2 }
 					[pscustomobject]@{ Platform = 'Android'; MdeSensorInstalledCount = 1 }
@@ -152,7 +152,7 @@ Describe "Add-ZtDeviceOverview" {
 
 		$script:tenantInfo.Value.DeviceSummary.PSObject.Properties.Name | Should -Not -Contain 'mdeSensorInstalledOperatingSystemSummary'
 		Should -Invoke Write-PSFMessage -Exactly 1 -ParameterFilter {
-			$Level -eq 'Warning' -and $Message -eq 'Advanced hunting returned no result set for MDE sensor coverage.'
+			$Level -eq 'Warning' -and $Message -eq 'Advanced hunting returned no device evidence for MDE sensor coverage.'
 		}
 	}
 
@@ -165,8 +165,18 @@ Describe "Add-ZtDeviceOverview" {
 
 		$script:tenantInfo.Value.DeviceSummary.PSObject.Properties.Name | Should -Not -Contain 'mdeSensorInstalledOperatingSystemSummary'
 		Should -Invoke Write-PSFMessage -Exactly 1 -ParameterFilter {
-			$Level -eq 'Warning' -and $Message -eq 'Advanced hunting returned no result set for MDE sensor coverage.'
+			$Level -eq 'Warning' -and $Message -eq 'Advanced hunting returned no device evidence for MDE sensor coverage.'
 		}
+	}
+
+	It "Should omit MDE coverage when the aggregate contains no device evidence" {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'v1.0' } -MockWith {
+			[pscustomobject]@{ results = @([pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 0; ObservedDeviceCount = 0 }) }
+		}
+
+		Add-ZtDeviceOverview -Database 'test'
+
+		$script:tenantInfo.Value.DeviceSummary.PSObject.Properties.Name | Should -Not -Contain 'mdeSensorInstalledOperatingSystemSummary'
 	}
 
 	It "Should continue without MDE coverage when Advanced Hunting fails" {
@@ -186,7 +196,7 @@ Describe "Add-ZtDeviceOverview" {
 		Mock Invoke-ZtGraphRequest -ParameterFilter { $RelativeUri -eq 'security/runHuntingQuery' } -MockWith {
 			[pscustomobject]@{
 				results = @(
-					[pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 1 }
+					[pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 1; ObservedDeviceCount = 1 }
 					[pscustomobject]@{ Platform = 'macOS'; MdeSensorInstalledCount = 0 }
 					[pscustomobject]@{ Platform = 'iOS/iPadOS'; MdeSensorInstalledCount = 0 }
 					[pscustomobject]@{ Platform = 'Android'; MdeSensorInstalledCount = 0 }
@@ -203,6 +213,51 @@ Describe "Add-ZtDeviceOverview" {
 		Should -Invoke Write-PSFMessage -Exactly 0 -ParameterFilter {
 			$Level -eq 'Warning' -and $Message -like 'MDE sensor coverage is inconsistent for macOS:*'
 		}
+	}
+
+	It "Should retain zero MDE coverage when device evidence exists" {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'v1.0' } -MockWith {
+			[pscustomobject]@{ results = @([pscustomobject]@{ Platform = 'Windows'; MdeSensorInstalledCount = 0; ObservedDeviceCount = 5 }) }
+		}
+		Add-ZtDeviceOverview -Database 'test'
+		$script:tenantInfo.Value.DeviceSummary.mdeSensorInstalledOperatingSystemSummary.windowsCount | Should -Be 0
+	}
+
+	It "Should report no antivirus data when the aggregate contains no applicable evidence" {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'beta' } -MockWith {
+			[pscustomobject]@{ results = @([pscustomobject]@{ ProtectedDeviceCount = 0; EvidenceDeviceCount = 0 }) }
+		}
+		Add-ZtDeviceOverview -Database 'test'
+		$script:tenantInfo.Value.DeviceAntivirusProtection.protectedDeviceCount | Should -BeNullOrEmpty
+	}
+
+	It "Should preserve a genuine zero protected count when evidence is available" {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'beta' } -MockWith {
+			[pscustomobject]@{ results = @([pscustomobject]@{ ProtectedDeviceCount = 0; EvidenceDeviceCount = 5 }) }
+		}
+		Add-ZtDeviceOverview -Database 'test'
+		$script:tenantInfo.Value.DeviceAntivirusProtection.protectedDeviceCount | Should -Be 0
+	}
+
+	It "Should report protected devices when evidence is available" {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'beta' } -MockWith {
+			[pscustomobject]@{ results = @([pscustomobject]@{ ProtectedDeviceCount = 3; EvidenceDeviceCount = 5 }) }
+		}
+		Add-ZtDeviceOverview -Database 'test'
+		$script:tenantInfo.Value.DeviceAntivirusProtection.protectedDeviceCount | Should -Be 3
+	}
+
+	It "Should report no antivirus data for failed or invalid queries" -ForEach @(
+		@{ Result = $null }
+		@{ Result = [pscustomobject]@{ ProtectedDeviceCount = 0 } }
+		@{ Result = [pscustomobject]@{ ProtectedDeviceCount = 6; EvidenceDeviceCount = 5 } }
+	) {
+		Mock Invoke-ZtGraphRequest -ParameterFilter { $ApiVersion -eq 'beta' } -MockWith {
+			if ($null -eq $Result) { throw 'Advanced Hunting request failed' }
+			[pscustomobject]@{ results = @($Result) }
+		}
+		Add-ZtDeviceOverview -Database 'test'
+		$script:tenantInfo.Value.DeviceAntivirusProtection.protectedDeviceCount | Should -BeNullOrEmpty
 	}
 
 	It "Should sum Windows desktop devices across trust types and compliance, deriving unmanaged via subtraction" {

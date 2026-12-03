@@ -36,4 +36,23 @@ Describe 'Defender for Business license compatibility' {
                 Should -BeFalse -Because "assessment $id requires a compatible plan"
         }
     }
+
+    It 'continues to accept each previously compatible alternative' {
+        $existing = @{
+            41045 = @('WINDEFATP', 'MDE_LITE'); 41049 = @('INTUNE_A&WINDEFATP')
+            41050 = @('WINDEFATP'); 41051 = @('INTUNE_A&WINDEFATP')
+            41053 = @('ATA'); 41054 = @('WINDEFATP', 'MDE_LITE')
+            41055 = @('WINDEFATP', 'MDE_LITE'); 41059 = @('WINDEFATP')
+            41060 = @('ATA'); 41061 = @('WINDEFATP', 'MDE_LITE', 'ATP_ENTERPRISE', 'THREAT_INTELLIGENCE', 'ATA', 'ADALLOM_S_STANDALONE')
+            41062 = @('WINDEFATP'); 41121 = @('WINDEFATP', 'MDE_LITE', 'ATP_ENTERPRISE', 'THREAT_INTELLIGENCE', 'ATA', 'ADALLOM_S_STANDALONE')
+            61024 = @('WIN_DEF_ATP', 'MDATP_XPLAT', 'ATA', 'ADALLOM_STANDALONE', 'THREAT_INTELLIGENCE', 'IDENTITY_THREAT_PROTECTION', 'IDENTITY_THREAT_PROTECTION_FOR_EMS_E5', 'SPE_E5')
+        }
+        foreach ($id in $script:ids) {
+            $metadata = (Get-Command "Test-Assessment-$id").ScriptBlock.Attributes | Where-Object { $_ -is [ZtTest] }
+            foreach ($plan in $existing[$id]) {
+                Test-ZtLicense -CompatibleLicense $metadata.CompatibleLicense -CurrentLicense ($plan -split '&') |
+                    Should -BeTrue -Because "assessment $id must continue to accept $plan"
+            }
+        }
+    }
 }
