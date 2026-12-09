@@ -18,7 +18,7 @@ function videoResponse(id = video.videoId) {
 
 test('maintenance checks cover the actual demo URL, Workshop Tool, playlist, and every published video', () => {
     assert.equal(resources.length, 22);
-    assert.equal(resources[0].url, 'https://msdemostorecdn.blob.core.windows.net/ztworkshop/ai/index.html');
+    assert.equal(resources[0].url, 'https://simdemo.azureedge.net/ztworkshop/ai/index.html');
     assert.equal(resources[1].url, roadmapUrl);
     assert.equal(resources[2].url, playlistUrl);
     assert.deepEqual(resources.filter(resource => resource.videoId).map(resource => resource.videoId),

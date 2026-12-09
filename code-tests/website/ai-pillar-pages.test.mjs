@@ -8,7 +8,7 @@ const moduleHtml = (await readFile(new URL('AIPillar/deep-dive-learning-module.h
 const overviewHtml = await readFile(new URL('AIPillar.html', buildRoot), 'utf8');
 
 test('the AI Pillar overview embeds the interactive demo with a titled full-screen frame and direct link', () => {
-    const demoUrl = 'https://msdemostorecdn.blob.core.windows.net/ztworkshop/ai/index.html';
+    const demoUrl = 'https://simdemo.azureedge.net/ztworkshop/ai/index.html';
     const iframe = overviewHtml.match(/<iframe\b[^>]*id="clickthru-frame"[^>]*>/)?.[0];
     assert.ok(iframe, 'Expected the interactive overview demo');
     assert.ok(iframe.includes(`src="${demoUrl}"`));

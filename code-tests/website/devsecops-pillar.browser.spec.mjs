@@ -3,13 +3,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../../src/react/package.json', import.meta.url));
 const { test, expect } = require('@playwright/test');
 const { default: AxeBuilder } = require('@axe-core/playwright');
-const demoUrl = 'https://msdemostorecdn.blob.core.windows.net/ztworkshop/devsecops/index.html';
+const demoUrl = 'https://simdemo.azureedge.net/ztworkshop/devsecops/index.html';
 
 test.beforeEach(async ({ context }) => {
     await context.addCookies([{ name: 'cookie-consent', value: 'declined', url: 'http://127.0.0.1:3000' }]);
 });
 
-for (const width of [1440, 390, 320]) {
+for (const width of [1920, 1440, 390, 320]) {
     test(`DevSecOps demo preserves its route and fits a ${width}px viewport`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.goto('/zerotrustassessment/docs/videos/DevSecOpsPillar');
@@ -20,7 +20,6 @@ for (const width of [1440, 390, 320]) {
         await expect(demo).toHaveAttribute('src', demoUrl);
         await expect(demo).toHaveAccessibleName('DevSecOps Pillar - Zero Trust workshop guide');
         await expect(demo).toHaveAttribute('allowfullscreen', '');
-        await expect(demo).toHaveCSS('height', '576px');
         await expect(demo).toHaveCSS('border-width', '0px');
         const layout = await demo.evaluate(node => {
             const rect = node.getBoundingClientRect();
@@ -31,9 +30,12 @@ for (const width of [1440, 390, 320]) {
                     && document.documentElement.scrollWidth <= innerWidth,
                 above: rect.top - node.previousElementSibling.getBoundingClientRect().bottom,
                 below: node.nextElementSibling.getBoundingClientRect().top - rect.bottom,
+                width: rect.width,
+                height: rect.height,
             };
         });
         expect(layout.fits).toBe(true);
+        expect(layout.height).toBeCloseTo(layout.width * 9 / 16, 1);
         expect(layout.above).toBeGreaterThan(0);
         expect(layout.below).toBeCloseTo(layout.above, 1);
         const fallback = page.getByRole('link', { name: 'open the interactive demo in a new tab', exact: true });

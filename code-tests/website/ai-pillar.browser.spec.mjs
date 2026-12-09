@@ -39,7 +39,7 @@ for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto('/zerotrustassessment/docs/videos/AIPillar');
         const demo = page.locator('#clickthru-frame');
-        const demoUrl = 'https://msdemostorecdn.blob.core.windows.net/ztworkshop/ai/index.html';
+        const demoUrl = 'https://simdemo.azureedge.net/ztworkshop/ai/index.html';
         await expect(demo).toHaveAttribute('src', demoUrl);
         await expect(demo).toHaveAccessibleName('AI Pillar - Zero Trust workshop guide');
         await expect(demo).toHaveAttribute('allowfullscreen', '');

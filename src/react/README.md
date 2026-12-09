@@ -34,9 +34,12 @@ include the fixes, and validate the full production build after changing them.
 ## DevSecOps pillar demo
 
 The [DevSecOps Pillar page](./docs/videos/DevSecOpsPillar.md) preserves its
-`/docs/videos/DevSecOpsPillar` route and embeds the interactive workshop demo.
+`/docs/videos/DevSecOpsPillar` route and embeds the interactive workshop demo
+hosted at `https://simdemo.azureedge.net/ztworkshop/devsecops/index.html`.
 Its titled, full-screen-enabled frame fits the available width without a fixed
-700px minimum, and a direct new-tab link provides an alternative to the embed.
+700px minimum and maintains the demo's 16:9 aspect ratio so its floating
+full-screen and captions controls stay over the slide rather than in empty space.
+A direct new-tab link provides an alternative to the embed.
 Run `npm run test:browser -- --grep "DevSecOps demo"` with the development server
 running to check desktop/mobile layout and accessibility of the fallback link.
 After an English production build, run
@@ -46,7 +49,7 @@ After an English production build, run
 
 The [AI Pillar overview](./docs/videos/AIPillar/index.mdx) keeps its existing
 `/docs/videos/AIPillar` route and embeds the interactive general-overview demo
-hosted at `https://msdemostorecdn.blob.core.windows.net/ztworkshop/ai/index.html`.
+hosted at `https://simdemo.azureedge.net/ztworkshop/ai/index.html`.
 The titled iframe fits the available page width, supports full screen, and has
 a direct new-tab link for a larger view or when embedding is unavailable.
 The overview hides the right-hand table of contents to give the demo more room
