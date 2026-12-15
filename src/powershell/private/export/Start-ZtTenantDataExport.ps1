@@ -65,6 +65,10 @@
 			if (-not $name) {
 				return
 			}
+			# PSFramework is loaded automatically in PSF workflow runspaces; importing it again can load its assembly twice.
+			if ($name -eq 'PSFramework') {
+				return
+			}
 			# Prefer loading the exact same version currently loaded, rather than just by name, in order to respect explicit import choice by the user
 			if ($module = Get-Module $name) {
 				$module.ModuleBase
