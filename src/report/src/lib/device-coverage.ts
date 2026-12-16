@@ -13,6 +13,7 @@ export type DeviceCoverageRow = {
     total: number;
     covered: number;
     notCovered: number;
+    unknown: number;
     label: string;
     available: boolean;
 };
@@ -21,7 +22,7 @@ export const buildDeviceCoverageRows = (
     totals: DeviceCounts | null | undefined,
     installed: DeviceCounts | null | undefined,
 ): DeviceCoverageRow[] | null => {
-    if (!installed) return null;
+    if (!totals) return null;
 
     const platforms = [
         { os: "Windows", key: "windowsCount" },
@@ -33,18 +34,18 @@ export const buildDeviceCoverageRows = (
 
     return platforms.map(({ os, key }) => {
         const total = Math.max(0, Number(totals?.[key]) || 0);
-        const covered = Math.max(0, Number(installed[key]) || 0);
-        const available = covered <= total;
-        const percent = available && total > 0 ? Math.round((covered / total) * 100) : 0;
+        const installedCount = installed?.[key];
+        const available = typeof installedCount === "number" && Number.isInteger(installedCount) && installedCount >= 0 && installedCount <= total;
+        const covered = available ? installedCount : 0;
+        const percent = total > 0 ? Math.round((covered / total) * 100) : 0;
 
         return {
             os,
             total,
-            covered: available ? covered : 0,
+            covered,
             notCovered: available ? total - covered : 0,
-            label: available
-                ? `${formatNumber(covered)}/${formatNumber(total)} (${percent}%)`
-                : "Coverage unavailable",
+            unknown: available ? 0 : total,
+            label: `${formatNumber(covered)}/${formatNumber(total)} (${percent}%)`,
             available,
         };
     });
