@@ -15,7 +15,7 @@ function Test-Assessment-41121 {
 
     [ZtTest(
         Category           = 'Incident response operations',
-        CompatibleLicense  = ('WINDEFATP', 'MDE_LITE', 'ATP_ENTERPRISE', 'THREAT_INTELLIGENCE', 'ATA', 'ADALLOM_S_STANDALONE'),
+        CompatibleLicense  = ('WINDEFATP', 'MDE_LITE', 'ATP_ENTERPRISE', 'THREAT_INTELLIGENCE', 'ATA', 'ADALLOM_S_STANDALONE', 'MDE_SMB'),
         ImplementationCost = 'Low',
         Pillar             = 'SecOps',
         RiskLevel          = 'High',

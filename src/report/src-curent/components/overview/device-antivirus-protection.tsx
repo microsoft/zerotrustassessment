@@ -18,18 +18,18 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
     const rawTotalDeviceCount = reportData.TenantInfo?.TenantOverview?.DeviceCount;
     const rawProtectedDeviceCount = reportData.TenantInfo?.DeviceOverview?.DeviceAntivirusProtection?.protectedDeviceCount;
     const totalDeviceCount = Number(rawTotalDeviceCount);
-    const protectedDeviceCount = Number(rawProtectedDeviceCount);
-    const hasData = rawTotalDeviceCount !== null
-        && rawTotalDeviceCount !== undefined
+    const hasDeviceTotal = Number.isInteger(totalDeviceCount) && totalDeviceCount > 0;
+    const hasData = hasDeviceTotal
         && rawProtectedDeviceCount !== null
         && rawProtectedDeviceCount !== undefined
-        && Number.isInteger(totalDeviceCount)
-        && Number.isInteger(protectedDeviceCount)
-        && totalDeviceCount > 0
-        && protectedDeviceCount >= 0
-        && protectedDeviceCount <= totalDeviceCount;
-    const unprotectedDeviceCount = hasData ? totalDeviceCount - protectedDeviceCount : 0;
-    const protectedPercent = hasData ? Math.round((protectedDeviceCount / totalDeviceCount) * 100) : 0;
+        && Number.isInteger(rawProtectedDeviceCount)
+        && rawProtectedDeviceCount >= 0
+        && rawProtectedDeviceCount <= totalDeviceCount;
+    const protectedDeviceCount = hasData ? rawProtectedDeviceCount : 0;
+    const remainingDeviceCount = hasDeviceTotal ? totalDeviceCount - protectedDeviceCount : 0;
+    const protectedPercent = hasDeviceTotal ? Math.round((protectedDeviceCount / totalDeviceCount) * 100) : 0;
+    const remainingLabel = hasData ? "Unprotected" : "Not assessed";
+    const remainingColor = hasData ? "hsl(0, 84%, 60%)" : "hsl(var(--muted-foreground))";
 
     return (
         <Card className={`flex w-full flex-col overflow-hidden ${fixedHeight ? "h-[420px]" : "h-full min-h-[420px]"}`}>
@@ -37,24 +37,20 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
                 <ShieldCheck className="pr-2 size-8" />
                 <CardTitle className="text-2xl tabular-nums">Device antivirus protection</CardTitle>
             </CardHeader>
-            <CardContent className="flex min-h-[250px] flex-1 items-center justify-center pb-2 pt-0">
-                {!hasData ? (
-                    <div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
-                        No antivirus protection data available.
-                    </div>
-                ) : (
+            <CardContent className="flex min-h-[250px] flex-1 flex-col items-center justify-center pb-2 pt-0">
+                {hasDeviceTotal && (
                     <ChartContainer
                         config={{
                             protected: { label: "Protected", color: "hsl(142, 76%, 36%)" },
-                            unprotected: { label: "Unprotected", color: "hsl(0, 84%, 60%)" },
+                            remaining: { label: remainingLabel, color: remainingColor },
                         }}
-                        className="mx-auto h-full w-full"
+                        className="mx-auto aspect-auto min-h-0 w-full flex-1"
                     >
                         <PieChart margin={{ top: 5, right: 5, bottom: 5, left: 5 }}>
                             <Pie
                                 data={[
                                     { name: "Protected", value: protectedDeviceCount, fill: "var(--color-protected)" },
-                                    { name: "Unprotected", value: unprotectedDeviceCount, fill: "var(--color-unprotected)" },
+                                    { name: remainingLabel, value: remainingDeviceCount, fill: remainingColor },
                                 ]}
                                 cx="50%"
                                 cy="50%"
@@ -65,7 +61,7 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
                                 cornerRadius={5}
                             >
                                 <Cell fill="var(--color-protected)" />
-                                <Cell fill="var(--color-unprotected)" />
+                                <Cell fill={remainingColor} />
                                 <Label
                                     position="center"
                                     content={({ viewBox }: any) => (
@@ -84,6 +80,11 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
                         </PieChart>
                     </ChartContainer>
                 )}
+                {!hasData && (
+                    <div className="py-2 text-center text-sm text-muted-foreground">
+                        No antivirus protection data available.
+                    </div>
+                )}
             </CardContent>
             <CardFooter className="flex flex-row items-center border-t p-4">
                 <div className="flex w-full items-center gap-2">
@@ -93,15 +94,15 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
                             Protected
                         </div>
                         <div className="flex items-baseline gap-1 text-2xl font-bold tabular-nums leading-none">
-                            {hasData ? formatNumber(protectedDeviceCount) : "—"}
+                            {formatNumber(protectedDeviceCount)}
                             <span className="text-sm font-normal text-muted-foreground">
-                                {hasData ? `${protectedPercent}%` : ""}
+                                {hasDeviceTotal ? `${protectedPercent}%` : ""}
                             </span>
                         </div>
                     </div>
                     <Separator orientation="vertical" className="mx-2 h-10 w-px" />
                     <div className="grid flex-1 auto-rows-min gap-0.5">
-                        <TooltipProvider delayDuration={200}>
+                        {hasData ? <TooltipProvider delayDuration={200}>
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <button type="button" className="flex w-fit items-center gap-1 text-xs text-muted-foreground">
@@ -112,11 +113,16 @@ export function DeviceAntivirusProtectionCard({ fixedHeight = false }: DeviceAnt
                                 </TooltipTrigger>
                                 <TooltipContent>{unprotectedDescription}</TooltipContent>
                             </Tooltip>
-                        </TooltipProvider>
+                        </TooltipProvider> : (
+                            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <div className="h-3 w-3 rounded-sm bg-muted-foreground" />
+                                {remainingLabel}
+                            </div>
+                        )}
                         <div className="flex items-baseline gap-1 text-2xl font-bold tabular-nums leading-none">
-                            {hasData ? formatNumber(unprotectedDeviceCount) : "—"}
+                            {hasDeviceTotal ? formatNumber(remainingDeviceCount) : "—"}
                             <span className="text-sm font-normal text-muted-foreground">
-                                {hasData ? `${Math.round((unprotectedDeviceCount / totalDeviceCount) * 100)}%` : ""}
+                                {hasData ? `${Math.round((remainingDeviceCount / totalDeviceCount) * 100)}%` : ""}
                             </span>
                         </div>
                     </div>

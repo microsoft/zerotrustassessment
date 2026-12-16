@@ -1088,6 +1088,7 @@ export default function Dashboard() {
                                     config={{
                                         covered: { label: "MDE sensor installed", color: "hsl(240, 40%, 45%)" },
                                         notCovered: { label: "Not covered", color: "hsl(240, 45%, 80%)" },
+                                        unknown: { label: "Not assessed", color: "hsl(var(--muted-foreground))" },
                                     }}
                                     className="min-h-[250px] w-full flex-1"
                                 >
@@ -1108,7 +1109,8 @@ export default function Dashboard() {
                                         />
                                         <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
                                         <Bar dataKey="covered" stackId="deviceCoverage" fill="var(--color-covered)" radius={[5, 0, 0, 5]} />
-                                        <Bar dataKey="notCovered" stackId="deviceCoverage" fill="var(--color-notCovered)" radius={[0, 5, 5, 0]}>
+                                        <Bar dataKey="notCovered" stackId="deviceCoverage" fill="var(--color-notCovered)" radius={[0, 5, 5, 0]} />
+                                        <Bar dataKey="unknown" stackId="deviceCoverage" fill="var(--color-unknown)" radius={[0, 5, 5, 0]}>
                                             <LabelList
                                                 position="right"
                                                 dataKey="label"
@@ -1119,7 +1121,7 @@ export default function Dashboard() {
                                         </Bar>
                                     </BarChart>
                                 </ChartContainer>
-                                <div className="flex items-center justify-center gap-4 pt-1 text-xs text-muted-foreground">
+                                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
                                     <div className="flex items-center gap-1.5">
                                         <span className="size-2.5 rounded-full" style={{ backgroundColor: 'hsl(240, 40%, 45%)' }} />
                                         MDE sensor installed
@@ -1128,10 +1130,17 @@ export default function Dashboard() {
                                         <span className="size-2.5 rounded-full" style={{ backgroundColor: 'hsl(240, 45%, 80%)' }} />
                                         Not covered
                                     </div>
+                                    {deviceCoverageRows.some((row) => row.unknown > 0) && (
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="size-2.5 rounded-full bg-muted-foreground" />
+                                            Not assessed
+                                        </div>
+                                    )}
                                 </div>
                                 </>
-                                ) : (
-                                    <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+                                ) : null}
+                                {(!deviceCoverageRows || deviceCoverageRows.some((row) => !row.available)) && (
+                                    <div className="py-2 text-center text-sm text-muted-foreground">
                                         No MDE coverage data available.
                                     </div>
                                 )}

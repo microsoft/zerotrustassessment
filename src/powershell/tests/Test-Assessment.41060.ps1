@@ -24,7 +24,7 @@ function Test-Assessment-41060 {
         Category = 'Endpoint threat protection',
         ImplementationCost = 'Low',
         Service = ('Graph'),
-        CompatibleLicense = ('ATA'),
+        CompatibleLicense = ('ATA', 'WINDEFATP', 'MDE_LITE', 'MDE_SMB'),
         Pillar = 'SecOps',
         RiskLevel = 'High',
         SfiPillar = 'Monitor and detect cyberthreats',
