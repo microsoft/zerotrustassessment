@@ -8,7 +8,7 @@ function Test-Assessment-41029 {
         Category = 'Email and collaboration security',
         ImplementationCost = 'Low',
         Service = ('ExchangeOnline'),
-        CompatibleLicense = ('EXCHANGE_S_STANDARD'),
+        CompatibleLicense = ('EXCHANGE_S_STANDARD', 'EXCHANGE_S_ENTERPRISE'),
         Pillar = 'SecOps',
         RiskLevel = 'High',
         SfiPillar = 'Protect tenants and isolate production systems',

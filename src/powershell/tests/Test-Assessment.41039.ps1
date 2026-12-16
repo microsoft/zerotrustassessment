@@ -6,7 +6,7 @@
 function Test-Assessment-41039 {
     [ZtTest(
         Category = 'Email and collaboration security',
-        CompatibleLicense = ('EXCHANGE_S_STANDARD'),
+        CompatibleLicense = ('EXCHANGE_S_STANDARD', 'EXCHANGE_S_ENTERPRISE'),
         ImplementationCost = 'Low',
         Pillar = 'SecOps',
         RiskLevel = 'High',
