@@ -196,6 +196,25 @@ function Initialize-Dependencies {
                     }
 
                     $savedModule = ($latestModuleInRange | Save-PSResource @savePSResourceParams).Where({ $_.Name -eq $moduleSpec.Name },1)
+                    # NuGet v3 feeds can name the version folder with the normalized version (3.1.0.0 -> 3.1.0).
+                    # PowerShell skips a folder that does not match ModuleVersion, so align it (PowerShell/PSResourceGet#1908).
+                    $savedModuleFolder = Get-ChildItem -Path $RequiredModulesPath -Directory | Where-Object -Property Name -EQ -Value $moduleSpec.Name
+                    if ($savedModuleFolder)
+                    {
+                        foreach ($versionFolder in (Get-ChildItem -Path $savedModuleFolder.FullName -Directory))
+                        {
+                            $manifestPath = Join-Path -Path $versionFolder.FullName -ChildPath ('{0}.psd1' -f $savedModuleFolder.Name)
+                            if (-not (Test-Path -Path $manifestPath)) { continue }
+                            $declaredVersion = [string](Import-PowerShellDataFile -Path $manifestPath).ModuleVersion
+                            $targetPath = Join-Path -Path $savedModuleFolder.FullName -ChildPath $declaredVersion
+                            if ($versionFolder.Name -ne $declaredVersion -and -not (Test-Path -Path $targetPath))
+                            {
+                                Write-Verbose -Message ('Renaming {0} version folder {1} to {2} to match its manifest.' -f $savedModuleFolder.Name, $versionFolder.Name, $declaredVersion)
+                                Rename-Item -Path $versionFolder.FullName -NewName $declaredVersion
+                            }
+                        }
+                    }
+
                     Write-Host -Object ('    ⬇️ Module {0} v{1} saved successfully.' -f $moduleSpec.Name, $savedModule.Version) -ForegroundColor Green
                 }
                 elseif ($saveModuleCmd.Name -eq 'Save-Module')
