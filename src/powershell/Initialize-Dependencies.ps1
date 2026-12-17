@@ -233,27 +233,6 @@ function Initialize-Dependencies {
                         $findModuleParams['Version'] = '[{0}, )' -f $moduleSpec.Version
                     }
 
-                    # Search the preferred repositories first, then all registered ones. An error from a single
-                    # repository (package not found, missing credential provider...) must not stop the others.
-                    $findErrors = @()
-                    $candidates = @()
-                    if ($Repository)
-                    {
-                        Write-Verbose -Message ("Searching {0} in {1}..." -f $moduleSpec.Name, ($Repository -join ', '))
-                        $candidates = @(Find-PSResource @findModuleParams -Repository $Repository -ErrorVariable +findErrors)
-                    }
-
-                    if (-not $candidates)
-                    {
-                        $candidates = @(Find-PSResource @findModuleParams -ErrorVariable +findErrors)
-                    }
-
-                    if (-not $candidates)
-                    {
-                        if ($findErrors) { throw $findErrors[-1] }
-                        throw ('{0} was not found in any registered repository.' -f $moduleSpec.Name)
-                    }
-
                     $savePSResourceParams = @{
                         Path = $RequiredModulesPath
                         PassThru = $true
@@ -261,21 +240,42 @@ function Initialize-Dependencies {
                         TrustRepository = $true
                     }
 
-                    # Get the latest version of the module in the range specified in Module Specification.
-                    # The same version can be listed by several repositories: try each one until it saves.
-                    $candidates = @($candidates | Sort-Object -Property Version -Descending)
+                    # Search the preferred repositories first, then all registered ones. A repository that errors, or
+                    # that lists the module but can't serve it, must not stop the others.
+                    $searchScopes = @()
+                    if ($Repository) { $searchScopes += , @{ Repository = $Repository } }
+                    $searchScopes += , @{}
+
+                    $findErrors = @()
                     $saveErrors = @()
+                    $triedRepositories = @()
                     $savedModule = $null
-                    foreach ($candidate in $candidates.Where({ $_.Version -eq $candidates[0].Version }))
+                    foreach ($searchScope in $searchScopes)
                     {
-                        $savedModule = ($candidate | Save-PSResource @savePSResourceParams -ErrorVariable +saveErrors).Where({ $_.Name -eq $moduleSpec.Name },1)
+                        if ($searchScope.Repository) { Write-Verbose -Message ("Searching {0} in {1}..." -f $moduleSpec.Name, ($searchScope.Repository -join ', ')) }
+
+                        # Get the latest version of the module in the range specified in Module Specification.
+                        # The same version can be listed by several repositories: try each one until it saves.
+                        $candidates = @(Find-PSResource @findModuleParams @searchScope -ErrorVariable +findErrors |
+                            Where-Object -Property Repository -NotIn -Value $triedRepositories |
+                            Sort-Object -Property Version -Descending)
+                        if (-not $candidates) { continue }
+
+                        foreach ($candidate in $candidates.Where({ $_.Version -eq $candidates[0].Version }))
+                        {
+                            $triedRepositories += $candidate.Repository
+                            $savedModule = ($candidate | Save-PSResource @savePSResourceParams -ErrorVariable +saveErrors).Where({ $_.Name -eq $moduleSpec.Name },1)
+                            if ($savedModule) { break }
+                        }
+
                         if ($savedModule) { break }
                     }
 
                     if (-not $savedModule)
                     {
                         if ($saveErrors) { throw $saveErrors[-1] }
-                        throw ('{0} v{1} could not be saved.' -f $moduleSpec.Name, $candidates[0].Version)
+                        if ($findErrors) { throw $findErrors[-1] }
+                        throw ('{0} was not found in any registered repository.' -f $moduleSpec.Name)
                     }
 
                     Write-Host -Object ('    ⬇️ Module {0} v{1} saved successfully from {2}.' -f $moduleSpec.Name, $savedModule.Version, $candidate.Repository) -ForegroundColor Green
