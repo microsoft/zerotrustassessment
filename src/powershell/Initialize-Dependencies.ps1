@@ -48,6 +48,17 @@ function Initialize-Dependencies {
         [switch]
         $AllowPrerelease,
 
+        # Repositories searched first for the bundled modules: by default, the one ZeroTrustAssessment was installed from.
+        # All registered repositories, in PSResourceGet priority order, are the fallback.
+        [Parameter()]
+        [string[]]
+        $Repository = $(
+            if (Get-Command -Name Get-InstalledPSResource -ErrorAction Ignore)
+            {
+                (Get-InstalledPSResource -Name ZeroTrustAssessment -ErrorAction Ignore | Sort-Object -Property Version -Descending | Select-Object -First 1).Repository
+            }
+        ),
+
         [Parameter()]
         [switch]
         $SkipModuleInstallation,
@@ -128,8 +139,45 @@ function Initialize-Dependencies {
 
     if (-not $SkipModuleInstallation.IsPresent)
     {
+        # NuGet v3 feeds name the version folder with the normalized version (3.1.0.0 -> 3.1.0), and PowerShell skips a
+        # folder that doesn't match the manifest's ModuleVersion (PowerShell/PSResourceGet#1908). Align them in the cache.
+        $alignModuleVersionFolders = {
+            foreach ($moduleFolder in (Get-ChildItem -Path $RequiredModulesPath -Directory -ErrorAction Ignore))
+            {
+                foreach ($versionFolder in (Get-ChildItem -Path $moduleFolder.FullName -Directory -ErrorAction Ignore))
+                {
+                    $manifestPath = Join-Path -Path $versionFolder.FullName -ChildPath ('{0}.psd1' -f $moduleFolder.Name)
+                    if (-not (Test-Path -Path $manifestPath)) { continue }
+
+                    # Read ModuleVersion from the manifest's AST: Import-PowerShellDataFile rejects valid manifests with
+                    # conditional expressions, such as ExchangeOnlineManagement's RootModule.
+                    $manifestAst = [System.Management.Automation.Language.Parser]::ParseFile($manifestPath, [ref]$null, [ref]$null)
+                    $manifestHashtable = $manifestAst.Find({ param($node) $node -is [System.Management.Automation.Language.HashtableAst] }, $false)
+                    $versionValue = $manifestHashtable.KeyValuePairs.Where({ $_.Item1.Value -eq 'ModuleVersion' }, 'First').Item2
+                    $declaredVersion = if ($versionValue) { $versionValue.Find({ param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true).Value }
+
+                    $targetPath = Join-Path -Path $moduleFolder.FullName -ChildPath ([string]$declaredVersion)
+                    if ($declaredVersion -and $versionFolder.Name -ne $declaredVersion -and -not (Test-Path -Path $targetPath))
+                    {
+                        Write-Verbose -Message ('Renaming {0} version folder {1} to {2} to match its manifest.' -f $moduleFolder.Name, $versionFolder.Name, $declaredVersion)
+                        try
+                        {
+                            Rename-Item -Path $versionFolder.FullName -NewName $declaredVersion -ErrorAction Stop
+                        }
+                        catch
+                        {
+                            Write-Warning -Message ('Could not rename {0} to {1}, PowerShell may not find {2}: {3}' -f $versionFolder.FullName, $declaredVersion, $moduleFolder.Name, $_)
+                        }
+                    }
+                }
+            }
+        }
+
         Write-Host
         Write-Host -Object ('Resolving {0} dependencies...' -f $requiredModuleToSave.Count) -ForegroundColor Green
+
+        # Folders saved earlier (or by hand) from a NuGet v3 feed would otherwise be reported as missing.
+        & $alignModuleVersionFolders
 
         if ($saveModuleCmd = (Get-Command -Name Save-PSResource -ErrorAction Ignore))
         {
@@ -163,7 +211,7 @@ function Initialize-Dependencies {
                     # To Save-PSResource we need to first Find-PSResource to get the latest available in given range.
                     $findModuleParams = @{
                         Name = $moduleSpec.Name
-                        ErrorAction = 'Stop'
+                        ErrorAction = 'SilentlyContinue'
                         'Prerelease' = $AllowPrerelease.IsPresent
                     }
 
@@ -185,18 +233,52 @@ function Initialize-Dependencies {
                         $findModuleParams['Version'] = '[{0}, )' -f $moduleSpec.Version
                     }
 
-                    # Get the latest version of the module in the range specified in Module Specification.
-                    $latestModuleInRange = Find-PSResource @findModuleParams -ErrorAction Stop | Sort-Object -Property Version -Descending | Select-Object -First 1
-
                     $savePSResourceParams = @{
                         Path = $RequiredModulesPath
                         PassThru = $true
-                        ErrorAction = 'Stop'
+                        ErrorAction = 'SilentlyContinue'
                         TrustRepository = $true
                     }
 
-                    $savedModule = ($latestModuleInRange | Save-PSResource @savePSResourceParams).Where({ $_.Name -eq $moduleSpec.Name },1)
-                    Write-Host -Object ('    ⬇️ Module {0} v{1} saved successfully.' -f $moduleSpec.Name, $savedModule.Version) -ForegroundColor Green
+                    # Search the preferred repositories first, then all registered ones. A repository that errors, or
+                    # that lists the module but can't serve it, must not stop the others.
+                    $searchScopes = @()
+                    if ($Repository) { $searchScopes += , @{ Repository = $Repository } }
+                    $searchScopes += , @{}
+
+                    $findErrors = @()
+                    $saveErrors = @()
+                    $triedRepositories = @()
+                    $savedModule = $null
+                    foreach ($searchScope in $searchScopes)
+                    {
+                        if ($searchScope.Repository) { Write-Verbose -Message ("Searching {0} in {1}..." -f $moduleSpec.Name, ($searchScope.Repository -join ', ')) }
+
+                        # Get the latest version of the module in the range specified in Module Specification.
+                        # The same version can be listed by several repositories: try each one until it saves.
+                        $candidates = @(Find-PSResource @findModuleParams @searchScope -ErrorVariable +findErrors |
+                            Where-Object -Property Repository -NotIn -Value $triedRepositories |
+                            Sort-Object -Property Version -Descending)
+                        if (-not $candidates) { continue }
+
+                        foreach ($candidate in $candidates.Where({ $_.Version -eq $candidates[0].Version }))
+                        {
+                            $triedRepositories += $candidate.Repository
+                            $savedModule = ($candidate | Save-PSResource @savePSResourceParams -ErrorVariable +saveErrors).Where({ $_.Name -eq $moduleSpec.Name },1)
+                            if ($savedModule) { break }
+                        }
+
+                        if ($savedModule) { break }
+                    }
+
+                    if (-not $savedModule)
+                    {
+                        if ($saveErrors) { throw $saveErrors[-1] }
+                        if ($findErrors) { throw $findErrors[-1] }
+                        throw ('{0} was not found in any registered repository.' -f $moduleSpec.Name)
+                    }
+
+                    Write-Host -Object ('    ⬇️ Module {0} v{1} saved successfully from {2}.' -f $moduleSpec.Name, $savedModule.Version, $candidate.Repository) -ForegroundColor Green
                 }
                 elseif ($saveModuleCmd.Name -eq 'Save-Module')
                 {
@@ -219,6 +301,9 @@ function Initialize-Dependencies {
                 Write-Host -Object ('    ❌ Failed to save module {0}: {1}' -f $moduleSpec.Name, $_) -ForegroundColor Red
             }
         }
+
+        # Same for the modules saved above.
+        & $alignModuleVersionFolders
     }
 
     try {
