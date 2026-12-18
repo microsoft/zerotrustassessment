@@ -36,9 +36,13 @@ function Test-Assessment-41040 {
     $failedListTypes = @()
 
     # Security & Compliance also exports Get-TenantAllowBlockListItems and connects after Exchange Online, so its
-    # version would win and fail with "Value cannot be null" (#1666). Call the one from the Exchange Online session.
+    # version would win and fail with "Value cannot be null" (#1666). Call the one from the Exchange Online session
+    # of the assessed tenant; if several remain open, use the newest.
     $getTablItems = 'Get-TenantAllowBlockListItems'
-    $exoSession = Get-ConnectionInformation -ErrorAction Ignore | Where-Object { -not $_.IsEopSession } | Select-Object -First 1
+    $exoSessions = @(Get-ConnectionInformation -ErrorAction Ignore | Where-Object { -not $_.IsEopSession } | Sort-Object -Property Id)
+    $tenantId = (Get-MgContext).TenantId
+    $exoSession = $exoSessions | Where-Object { $_.TenantID -eq $tenantId } | Select-Object -Last 1
+    if (-not $exoSession) { $exoSession = $exoSessions | Select-Object -Last 1 }
     if ($exoSession.ModuleName) {
         $getTablItems = '{0}\Get-TenantAllowBlockListItems' -f (Split-Path -Path $exoSession.ModuleName -Leaf)
     }
