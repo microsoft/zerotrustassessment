@@ -35,10 +35,22 @@ function Test-Assessment-41040 {
     $allEntries      = @()
     $failedListTypes = @()
 
+    # Security & Compliance also exports Get-TenantAllowBlockListItems and connects after Exchange Online, so its
+    # version would win and fail with "Value cannot be null" (#1666). Call the one from the Exchange Online session
+    # of the assessed tenant; if several remain open, use the newest.
+    $getTablItems = 'Get-TenantAllowBlockListItems'
+    $exoSessions = @(Get-ConnectionInformation -ErrorAction Ignore | Where-Object { -not $_.IsEopSession } | Sort-Object -Property Id)
+    $tenantId = (Get-MgContext).TenantId
+    $exoSession = $exoSessions | Where-Object { $_.TenantID -eq $tenantId } | Select-Object -Last 1
+    if (-not $exoSession) { $exoSession = $exoSessions | Select-Object -Last 1 }
+    if ($exoSession.ModuleName) {
+        $getTablItems = '{0}\Get-TenantAllowBlockListItems' -f (Split-Path -Path $exoSession.ModuleName -Leaf)
+    }
+
     # Q1a: Enumerate Sender entries.
     Write-ZtProgress -Activity $activity -Status 'Querying Sender entries'
     try {
-        $senderEntries = @(Get-TenantAllowBlockListItems -ListType Sender -ErrorAction Stop |
+        $senderEntries = @(& $getTablItems -ListType Sender -ErrorAction Stop |
             Select-Object Value, Action, ExpirationDate, Notes, ListSubType, LastModifiedDateTime)
         foreach ($entry in $senderEntries) {
             $entry | Add-Member -NotePropertyName ListTypeName -NotePropertyValue 'Sender' -Force
@@ -56,7 +68,7 @@ function Test-Assessment-41040 {
     # (see advanced-delivery-policy-configure). Those entries are intentionally excluded from the verdict.
     Write-ZtProgress -Activity $activity -Status 'Querying URL entries'
     try {
-        $urlEntries = @(Get-TenantAllowBlockListItems -ListType Url -ErrorAction Stop |
+        $urlEntries = @(& $getTablItems -ListType Url -ErrorAction Stop |
             Select-Object Value, Action, ExpirationDate, Notes, ListSubType, LastModifiedDateTime)
         foreach ($entry in $urlEntries) {
             $entry | Add-Member -NotePropertyName ListTypeName -NotePropertyValue 'Url' -Force
@@ -72,7 +84,7 @@ function Test-Assessment-41040 {
     # Q1c: Enumerate file hash entries.
     Write-ZtProgress -Activity $activity -Status 'Querying FileHash entries'
     try {
-        $fileHashEntries = @(Get-TenantAllowBlockListItems -ListType FileHash -ErrorAction Stop |
+        $fileHashEntries = @(& $getTablItems -ListType FileHash -ErrorAction Stop |
             Select-Object Value, Action, ExpirationDate, Notes, ListSubType, LastModifiedDateTime)
         foreach ($entry in $fileHashEntries) {
             $entry | Add-Member -NotePropertyName ListTypeName -NotePropertyValue 'FileHash' -Force
@@ -88,7 +100,7 @@ function Test-Assessment-41040 {
     # Q1d: Enumerate IP entries.
     Write-ZtProgress -Activity $activity -Status 'Querying IP entries'
     try {
-        $ipEntries = @(Get-TenantAllowBlockListItems -ListType IP -ErrorAction Stop |
+        $ipEntries = @(& $getTablItems -ListType IP -ErrorAction Stop |
             Select-Object Value, Action, ExpirationDate, Notes, ListSubType, LastModifiedDateTime)
         foreach ($entry in $ipEntries) {
             $entry | Add-Member -NotePropertyName ListTypeName -NotePropertyValue 'IP' -Force
