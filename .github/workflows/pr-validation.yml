@@ -142,7 +142,7 @@ jobs:
           $lines -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Azure login (Workload Identity Federation)
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id:       ${{ env.AZURE_CLIENT_ID }}
           tenant-id:       ${{ env.AZURE_TENANT_ID }}
@@ -257,7 +257,7 @@ jobs:
         # diagnostic report still uploads. Report files live on the runner disk and
         # are untouched by re-login.
         if: always() && env.REPORT_PATH != ''
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id:       ${{ env.AZURE_CLIENT_ID }}
           tenant-id:       ${{ env.AZURE_TENANT_ID }}
